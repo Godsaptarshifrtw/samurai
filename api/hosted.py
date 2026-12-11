@@ -228,12 +228,18 @@ def prevent_cache(response):
 @app.route("/api/hosted", methods=["GET", "POST"])
 def hosted():
     action = request.args.get("action", "")
-    ready = bool(kaggle_owner() and all(os.environ.get(key) for key in (
-        "BLOB_READ_WRITE_TOKEN", "FIELDTRACK_ACCESS_CODE", "FIELDTRACK_SESSION_SECRET"
-    )))
+    missing_settings = []
+    if not os.environ.get("BLOB_READ_WRITE_TOKEN"):
+        missing_settings.append("private video storage")
+    if not kaggle_owner():
+        missing_settings.append("Kaggle credentials")
+    if not all(os.environ.get(key) for key in ("FIELDTRACK_ACCESS_CODE", "FIELDTRACK_SESSION_SECRET")):
+        missing_settings.append("visitor access")
+    ready = not missing_settings
     session = session_id() if ready else None
     if action == "config" and request.method == "GET":
-        return jsonify(configured=bool(session), hosted=True, available=ready, session=session)
+        return jsonify(configured=bool(session), hosted=True, available=ready, session=session,
+                       missing=missing_settings)
     if not ready:
         return jsonify(error="The hosted FieldTrack environment is not configured."), 503
     body = request.get_json(silent=True) or {}

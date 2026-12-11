@@ -440,6 +440,11 @@ async function refreshConnection(initial = false) {
       byId("hosted-login").hidden = configured || !config.available;
       label.lastElementChild.textContent = configured ? "Kaggle connected" : config.available
         ? "Access code required" : "Hosted setup required";
+      const setup = byId("setup");
+      setup.hidden = configured;
+      setup.textContent = config.available
+        ? "Enter the FieldTrack access code above to run tracking."
+        : `Tracking is unavailable until the site owner connects ${new Intl.ListFormat("en").format(config.missing || []) || "the hosted services"}.`;
     }
     if (localAvailable && config.local.warming) setTimeout(() => refreshConnection(), 3000);
   } catch {
