@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111a17">
+  <meta name="description" content="Track a selected object in prerecorded video using SAMURAI on Kaggle.">
+  <title>FieldTrack — Video tracking</title>
+  <link rel="stylesheet" href="/style.css?v=7">
+  <script src="/app.js?v=7" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell nav">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>FieldTrack</div>
+      <span id="connection" class="connection"><i></i><span>Checking Kaggle…</span></span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="hero">
+      <h1>Video tracking</h1>
+      <p>Follow a selected object through a clip with SAMURAI.</p>
+    </div>
+    <form id="tracker" class="workspace">
+      <section class="panel source" aria-labelledby="source-title">
+        <header class="panel-head">
+          <div><h2 id="source-title">Source video</h2><p>Upload a clip and preview its first frame.</p></div>
+          <label class="button secondary" for="video-input">Choose file</label>
+        </header>
+        <input id="video-input" class="visually-hidden" type="file" accept=".mp4,video/mp4">
+        <div id="drop-area" class="viewer">
+          <label class="empty" for="video-input" id="empty">
+            <span class="upload-icon" aria-hidden="true">↑</span>
+            <strong>Drop your video here</strong>
+            <span>MP4 · up to 100 MB · first 45 seconds</span>
+          </label>
+          <div id="frame-wrap" class="frame-wrap" hidden>
+            <video id="source-video" muted playsinline preload="metadata" aria-label="First frame of the uploaded video"></video>
+            <div id="draw-area" class="draw-area" hidden aria-hidden="true"><div id="selection" hidden></div></div>
+          </div>
+        </div>
+        <div class="source-footer"><span id="source-name">No video selected</span><span id="source-info"></span></div>
+      </section>
+      <section class="panel target" aria-labelledby="target-title">
+        <header class="panel-head"><div><h2 id="target-title">Tracking target</h2><p>Choose one object visible in the first frame.</p></div></header>
+        <div class="target-body">
+          <fieldset class="mode-group">
+            <legend class="visually-hidden">Target selection method</legend>
+            <label><input type="radio" name="mode" value="text" checked><span>Describe it</span></label>
+            <label><input type="radio" name="mode" value="box"><span>Draw a box</span></label>
+          </fieldset>
+          <div id="text-controls">
+            <label class="field-label" for="prompt">Object description</label>
+            <textarea id="prompt" rows="3" maxlength="120" placeholder="e.g. a person in a blue shirt"></textarea>
+            <p class="hint">The highest-scoring match starts the track. For similar objects, draw a box to choose one.</p>
+          </div>
+          <div id="box-controls" hidden>
+            <p id="box-hint" class="hint" aria-live="polite">Drag around the object in the first-frame preview.</p>
+            <button id="clear-box" class="button secondary" type="button" disabled>Clear box</button>
+            <details>
+              <summary>Enter box coordinates</summary>
+              <div id="coordinates" class="coords">
+                <label>Left %<input type="number" id="left" min="0" max="100" step="any"></label>
+                <label>Top %<input type="number" id="top" min="0" max="100" step="any"></label>
+                <label>Right %<input type="number" id="right" min="0" max="100" step="any"></label>
+                <label>Bottom %<input type="number" id="bottom" min="0" max="100" step="any"></label>
+              </div>
+            </details>
+          </div>
+          <label class="prune"><input id="prune" type="checkbox" checked><span>Prune redundant attention memory <small>Experimental</small></span></label>
+          <label id="backend-field" class="field-label" for="backend" hidden>Processing device
+            <select id="backend">
+              <option value="local">Local GPU</option>
+              <option value="kaggle">Kaggle GPU</option>
+            </select>
+          </label>
+          <button id="run" class="button primary" type="submit" disabled>Run tracking</button>
+          <p id="run-progress" class="hint" aria-live="polite" hidden></p>
+          <p id="setup" class="hint" hidden>Start the local server with <code>python app.py --connect</code> to enable Kaggle jobs.</p>
+          <p id="form-error" class="error" role="alert" hidden></p>
+        </div>
+      </section>
+    </form>
+    <section class="panel output" aria-labelledby="output-title">
+      <header class="panel-head">
+        <div>
+          <h2 id="output-title">Tracking output</h2>
+          <div class="status-line"><span id="job-loader" class="spinner" aria-hidden="true" hidden></span>
+            <p id="job-status" role="status">Your processed video will appear here.</p>
+          </div>
+        </div>
+        <a id="kaggle-run" class="button secondary" target="_blank" rel="noopener noreferrer" hidden>Open Kaggle run</a>
+      </header>
+      <div id="job-details" class="output-body" hidden>
+        <video id="result-video" controls playsinline preload="metadata" hidden aria-label="Processed tracking video"></video>
+        <p id="job-error" class="error" role="alert" hidden></p>
+        <div id="result-info" class="result-info" hidden>
+          <a id="download" class="button primary">Download MP4</a>
+        </div>
+      </div>
+      <details id="job-logs" class="job-logs" open hidden>
+        <summary>Job logs</summary>
+        <div class="log-grid">
+          <section><h3 id="local-log-title">FieldTrack</h3><pre id="local-log" tabindex="0" aria-labelledby="local-log-title">Waiting for local job events.</pre></section>
+          <section id="worker-log-panel"><h3 id="kaggle-log-title">Kaggle worker</h3><pre id="worker-log" tabindex="0" aria-labelledby="kaggle-log-title">Waiting for worker logs.</pre></section>
+        </div>
+      </details>
+      <section id="run-metrics" class="run-metrics" aria-labelledby="metrics-title" hidden>
+        <h3 id="metrics-title">Run metrics</h3>
+        <div id="metrics-groups" class="metrics-groups"></div>
+      </section>
+    </section>
+    <footer class="bottom"><span>SAMURAI · SAM 2.1 Hiera Tiny</span><span>Local GPU or private Kaggle GPU</span></footer>
+  </main>
+</body>
+</html>
