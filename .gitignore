@@ -4,3 +4,7 @@
 __pycache__/
 .env
 kaggle.json
+public/
+node_modules/
+.vercel/
+.env.*

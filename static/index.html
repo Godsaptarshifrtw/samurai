@@ -7,7 +7,7 @@
   <meta name="description" content="Track a selected object in prerecorded video using SAMURAI on Kaggle.">
   <title>FieldTrack — Video tracking</title>
   <link rel="stylesheet" href="/style.css?v=7">
-  <script src="/app.js?v=7" defer></script>
+  <script src="/app.js?v=8" defer></script>
 </head>
 <body>
   <header class="top">
@@ -21,6 +21,12 @@
       <h1>Video tracking</h1>
       <p>Follow a selected object through a clip with SAMURAI.</p>
     </div>
+    <form id="hosted-login" class="panel target-body" hidden>
+      <label class="field-label" for="access-code">FieldTrack access code</label>
+      <input id="access-code" type="password" required autocomplete="current-password">
+      <button class="button secondary" type="submit">Continue</button>
+      <p id="login-error" class="error" role="alert" hidden></p>
+    </form>
     <form id="tracker" class="workspace">
       <section class="panel source" aria-labelledby="source-title">
         <header class="panel-head">

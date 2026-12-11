@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node scripts/build-hosted.mjs" },
+  "dependencies": { "@vercel/blob": "^2.0.0" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

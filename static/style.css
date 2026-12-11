@@ -57,6 +57,8 @@ textarea, input[type="number"] { width:100%; background:#111a16; border:1px soli
 textarea { display:block; resize:vertical; min-height:76px; }
 textarea::placeholder { color:#99ac9e; }
 select { width:100%; display:block; margin-top:6px; padding:9px 11px; border:1px solid #415348; border-radius:7px; background:#111a16; color:var(--ink); font:inherit; }
+#hosted-login { margin-bottom:18px; padding:16px 23px; }
+#hosted-login input { margin-right:8px; padding:9px; border:1px solid var(--line); border-radius:7px; background:#111a16; color:var(--ink); }
 .hint { color:var(--muted); font-size:.875rem; line-height:1.4; margin-top:9px; }
 .prune { padding:13px 0; margin:13px 0 5px; border-top:1px solid var(--line); display:flex; gap:9px; align-items:flex-start; font-size:.9rem; cursor:pointer; }
 .prune input { accent-color:var(--accent); margin-top:4px; }

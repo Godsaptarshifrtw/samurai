@@ -16,6 +16,9 @@ let configured = false;
 let localAvailable = false;
 let busy = false;
 let timer;
+let hostedSession = null;
+let uploadedDraft = null;
+const hosting = window.fieldTrackHosting;
 
 function mode() {
   return document.querySelector('input[name="mode"]:checked').value;
@@ -87,6 +90,7 @@ function choose(candidate) {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = URL.createObjectURL(candidate);
   file = candidate;
+  uploadedDraft = null;
   preview.src = previewUrl;
   byId("source-name").textContent = file.name;
   byId("source-info").textContent = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
@@ -178,6 +182,38 @@ async function api(url, options) {
   return data;
 }
 
+function hostedUrl(action, job) {
+  const params = new URLSearchParams({ action });
+  if (job) params.set("job", job);
+  return `/api/hosted?${params}`;
+}
+
+function jsonPost(body) {
+  return {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+}
+
+async function submitHosted() {
+  const target = { mode: mode(), prune: byId("prune").checked };
+  if (target.mode === "text") target.prompt = prompt.value.trim();
+  else target.box = box;
+  const fingerprint = JSON.stringify(target);
+  if (!uploadedDraft || uploadedDraft.file !== file || uploadedDraft.fingerprint !== fingerprint) {
+    const id = crypto.randomUUID().replaceAll("-", "");
+    const input = file;
+    const blob = await hosting.upload(`uploads/${hostedSession}/${id}.mp4`, input, {
+      access: "private", handleUploadUrl: "/api/upload", multipart: true,
+      contentType: "video/mp4",
+      onUploadProgress({percentage}) {
+        showProgress(`Uploading ${Math.round(percentage)}%…`, "Sending the clip to private storage.");
+      },
+    });
+    uploadedDraft = { id, url: blob.url, file: input, fingerprint };
+  }
+  showProgress("Submitting to Kaggle…", "Transferring the video from private storage to Kaggle.");
+  writeLog("local-log", "Private upload complete. Transferring the video to Kaggle.");
+  return api(hostedUrl("submit"), jsonPost({...target, id: uploadedDraft.id, blob: uploadedDraft.url}));
+}
+
 const stateLabels = {
   queued: "Queued. FieldTrack processes one video at a time.",
   uploading: "Uploading to a private Kaggle dataset",
@@ -217,7 +253,7 @@ function render(job) {
   byId("result-info").hidden = video.hidden;
   if (!video.hidden) {
     if (video.getAttribute("src") !== job.result_url) video.src = job.result_url;
-    byId("download").href = `${job.result_url}?download=1`;
+    byId("download").href = `${job.result_url}${job.result_url.includes("?") ? "&" : "?"}download=1`;
   } else if (video.hasAttribute("src")) {
     video.removeAttribute("src");
     video.load();
@@ -303,7 +339,7 @@ async function refreshLogs(job) {
   byId("job-logs").hidden = false;
   byId("worker-log-panel").hidden = job.backend === "local";
   try {
-    const logs = await api(`/api/jobs/${job.id}/logs`);
+    const logs = await api(hosting ? hostedUrl("logs", job.id) : `/api/jobs/${job.id}/logs`);
     renderMetrics(job, logs.timings);
     writeLog("local-log", logs.local || "Waiting for local job events.");
     const empty = ["complete", "failed"].includes(job.status)
@@ -319,12 +355,12 @@ async function refreshLogs(job) {
 async function poll(id) {
   clearTimeout(timer);
   try {
-    const job = await api(`/api/jobs/${id}`);
+    const job = await api(hosting ? hostedUrl("status", id) : `/api/jobs/${id}`);
     render(job);
     busy = !["complete", "failed"].includes(job.status);
     validate();
     await refreshLogs(job);
-    if (busy) timer = setTimeout(() => poll(id), 3000);
+    if (busy) timer = setTimeout(() => poll(id), hosting ? 10000 : 3000);
   } catch (error) {
     if (error.status === 404) {
       localStorage.removeItem(jobKey);
@@ -333,6 +369,10 @@ async function poll(id) {
       showProgress();
       byId("job-logs").hidden = true;
       byId("run-metrics").hidden = true;
+    } else if (hosting && (error.status === 400 || error.status === 401)) {
+      busy = false;
+      showProgress();
+      byId("job-status").textContent = error.message;
     } else {
       byId("job-status").textContent = "Reconnecting to the local server…";
       showProgress("Reconnecting…", "FieldTrack will continue checking for your result.");
@@ -348,7 +388,7 @@ byId("tracker").addEventListener("submit", async (event) => {
   busy = true;
   validate();
   formError();
-  showProgress("Sending video…", "Uploading to the local server.");
+  showProgress("Sending video…", hosting ? "Preparing a private upload." : "Uploading to the local server.");
   byId("run-metrics").hidden = true;
   byId("job-logs").hidden = false;
   writeLog("local-log", "Sending the video to FieldTrack.");
@@ -363,7 +403,7 @@ byId("tracker").addEventListener("submit", async (event) => {
   else data.set("box", JSON.stringify(box));
   byId("job-status").textContent = "Sending video to the local server";
   try {
-    const job = await api("/api/jobs", { method: "POST", body: data });
+    const job = hosting ? await submitHosted() : await api("/api/jobs", { method: "POST", body: data });
     localStorage.setItem(jobKey, job.id);
     history.replaceState(null, "", `/?job=${job.id}`);
     render(job);
@@ -381,8 +421,9 @@ byId("tracker").addEventListener("submit", async (event) => {
 async function refreshConnection(initial = false) {
   const label = byId("connection");
   try {
-    const config = await api("/api/config");
+    const config = await api(hosting ? hostedUrl("config") : "/api/config");
     configured = config.configured;
+    hostedSession = config.session || null;
     localAvailable = Boolean(config.local && !config.local.error);
     byId("backend-field").hidden = !config.local;
     backend.options[0].disabled = !localAvailable;
@@ -394,7 +435,12 @@ async function refreshConnection(initial = false) {
     label.lastElementChild.textContent = localAvailable
       ? config.local.warming ? "Local GPU warming up" : "Local GPU ready"
       : configured ? "Kaggle credentials set" : "GPU setup needed";
-    byId("setup").hidden = configured || localAvailable;
+    byId("setup").hidden = hosting || configured || localAvailable;
+    if (hosting) {
+      byId("hosted-login").hidden = configured || !config.available;
+      label.lastElementChild.textContent = configured ? "Kaggle connected" : config.available
+        ? "Access code required" : "Hosted setup required";
+    }
     if (localAvailable && config.local.warming) setTimeout(() => refreshConnection(), 3000);
   } catch {
     label.lastElementChild.textContent = "Local server unavailable";
@@ -405,11 +451,25 @@ async function refreshConnection(initial = false) {
 async function start() {
   await refreshConnection(true);
   const requested = new URLSearchParams(window.location.search).get("job");
-  const active = /^[a-f0-9]{32}$/.test(requested || "") ? requested : localStorage.getItem(jobKey);
-  if (active) {
+  const pattern = hosting ? /^[a-f0-9]{32}\.[a-f0-9]{64}$/ : /^[a-f0-9]{32}$/;
+  const active = pattern.test(requested || "") ? requested : localStorage.getItem(jobKey);
+  if (active && (!hosting || configured) && pattern.test(active)) {
     busy = true;
     poll(active);
   }
   validate();
 }
+byId("hosted-login").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const error = byId("login-error");
+  error.hidden = true;
+  try {
+    await api(hostedUrl("login"), jsonPost({code: byId("access-code").value}));
+    byId("access-code").value = "";
+    await start();
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+  }
+});
 start();

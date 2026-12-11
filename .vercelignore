@@ -1,0 +1,9 @@
+.git
+.jobs
+.venv
+.local-models
+__pycache__
+.env*
+kaggle.json
+*.mp4
+*.pt
